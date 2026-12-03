@@ -5,12 +5,13 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runDoctor, review, readReview, listReviews, verifyReview } from './review.mjs'
 import { codeToolDefinitions, runCodeTool } from './code-tools.mjs'
+import { scenarioActions } from './contracts.mjs'
 
 const scenarioSchema = { type: 'object', additionalProperties: false, required: ['id', 'actions'], properties: {
   id: { type: 'string', pattern: '^[a-z][a-z0-9-]{0,47}$' }, url: { type: 'string' }, readySelector: { type: 'string' },
   locale: { type: 'string' }, direction: { type: 'string', enum: ['ltr', 'rtl'] }, reducedMotion: { type: 'string', enum: ['reduce', 'no-preference'] },
   actions: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['kind'], properties: {
-    kind: { type: 'string', enum: ['click', 'press', 'fill', 'select', 'expectVisible', 'expectText'] }, selector: { type: 'string' }, value: { type: 'string' },
+    kind: { type: 'string', enum: scenarioActions }, selector: { type: 'string' }, value: { type: 'string' },
   } } },
 } }
 const properties = { url: { type: 'string', description: 'HTTP(S) target, including localhost. Fresh unauthenticated browser; only explicit scenario actions are activated.' },

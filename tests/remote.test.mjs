@@ -56,9 +56,13 @@ test('private storage reserves anonymous budgets atomically and rejects guessed 
 test('HTTP MCP reviews with real Chromium, preserves private evidence across requests and verifies repairs', { timeout: 90_000 }, async () => {
   const blob = memoryBlob(), store = createRemoteStore(blob)
   let broken = true
-  const execute = (input, options) => review(input, { ...options, contextPolicy: async context => {
-    await context.route('**/*', route => route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><html lang="en"><head><title>Remote review fixture</title></head><body><main><h1>Remote review</h1><button id="action">${broken ? '' : 'Continue'}</button></main></body></html>` }))
-  } })
+  const execute = (input, options) => review(input, { ...options, contextPolicy: createPublicNetworkPolicy(async () => ({
+    status: 200,
+    headers: { 'content-type': 'text/html' },
+    body: Buffer.from(`<!doctype html><html lang="en"><head><title>Remote review fixture</title></head><body><main><h1>Remote review</h1>
+      <button id="action" onclick="fetch('/save', { method: 'POST' }).then(() => { document.querySelector('#confirmation').hidden = false }).catch(() => {})">${broken ? '' : 'Continue'}</button>
+      <p id="confirmation" hidden>Saved.</p></main></body></html>`),
+  })) })
   const handler = createRemoteHandler({ store: { ...store, reserve: async () => {} }, execute, validateUrl: async () => {} })
   const http = createServer(handler)
   await new Promise(resolve => http.listen(0, '127.0.0.1', resolve))
@@ -92,6 +96,13 @@ test('HTTP MCP reviews with real Chromium, preserves private evidence across req
     broken = false
     const after = await client.callTool({ name: 'verify_fixes', arguments: { reviewId: before.id } }, undefined, { timeout: 60_000 })
     assert.equal(after.structuredContent.verification.allClear, true, JSON.stringify(after))
+    const write = await client.callTool({ name: 'design_review', arguments: {
+      url: 'https://example.com', readySelector: 'h1', timeoutMs: 1000, scenarios: [
+        { id: 'save', actions: [{ kind: 'click', selector: '#action' }, { kind: 'expectVisible', selector: '#confirmation' }] },
+      ],
+    } })
+    assert.equal(write.structuredContent.verdict, 'BLOCKED')
+    assert.match(write.structuredContent.browserEvidence['save-mobile'].coverage.message, /browser policy blocked a same-origin write/)
     assert.equal((await client.callTool({ name: 'design_review', arguments: { url: 'https://example.com', visual: 'codex' } })).isError, true)
     assert.equal((await fetch(endpoint)).status, 405)
     const navigation = await fetch(endpoint, { headers: { Accept: 'text/html,application/xhtml+xml;q=0.9' }, redirect: 'manual' })
