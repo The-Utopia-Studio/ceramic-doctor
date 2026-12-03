@@ -75,7 +75,8 @@ test('existing QA runner is reused with structured output; absence and timeouts 
 test('browser findings distinguish unmet UI assertions and clipped controls from blocked checks', { timeout: 90_000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), 'ceramic-interaction-test-'))
   let state = 'broken'
-  const server = createServer((_request, res) => {
+  const server = createServer((request, res) => {
+    if (request.url === '/analytics') { request.socket.destroy(); return }
     res.setHeader('Content-Type', 'text/html')
     res.end(`<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Preferences</title>
       <style>
@@ -95,6 +96,7 @@ test('browser findings distinguish unmet UI assertions and clipped controls from
         const trigger = document.querySelector('#open');
         const details = document.querySelector('#details');
         trigger.addEventListener('click', () => {
+          if (${state === 'broken'}) fetch('/analytics').catch(() => {});
           if (${state === 'broken' || state === 'reblocked'}) return;
           details.hidden = false;
           document.querySelector('#setting').focus();
@@ -133,6 +135,8 @@ test('browser findings distinguish unmet UI assertions and clipped controls from
       assert.deepEqual(failure.evidence.map(e => e.viewport), ['desktop', 'mobile'])
       for (const evidence of failure.evidence) {
         assert.equal((await readFile(join(before.artifacts.directory, evidence.screenshot))).subarray(0, 4).toString('hex'), '89504e47')
+        const browserEvidence = JSON.parse(await readFile(join(before.artifacts.directory, `${failure.scenario}-${evidence.viewport}.json`), 'utf8'))
+        assert.ok(browserEvidence.failedRequests.some(request => request.url.endsWith('/analytics') && request.method === 'GET'))
       }
     }
     assert.ok(before.coverage.filter(c => c.scenario === 'keyboard-details').every(c => c.failedAssertion.skippedActions === 3))

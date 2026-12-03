@@ -133,12 +133,18 @@ export async function inspectScenario(browser, input, scenario, viewport, direct
   page.setDefaultTimeout(input.timeoutMs)
   const runtimeErrors = [], failedRequests = []
   page.on('pageerror', error => { if (runtimeErrors.length < 20) runtimeErrors.push(error.message.slice(0, 1000)) })
-  let failedDependency = false
+  let scenarioOrigin, blockedWrite = false
   page.on('requestfailed', request => {
-    if (['document', 'script', 'fetch', 'xhr'].includes(request.resourceType())) failedDependency = true
+    const url = new URL(request.url())
+    const method = request.method()
+    const reason = request.failure()?.errorText
+    const resourceType = request.resourceType()
+    // A hosted policy can prevent exercising a same-origin write. Other failed
+    // requests remain evidence because their relationship to the assertion is unknown.
+    if (contextPolicy && url.origin === scenarioOrigin && !['GET', 'HEAD'].includes(method)
+      && reason?.startsWith('net::ERR_BLOCKED_BY_CLIENT') && ['fetch', 'xhr', 'document'].includes(resourceType)) blockedWrite = true
     if (failedRequests.length < 30) {
-      const url = new URL(request.url())
-      failedRequests.push({ url: url.origin + url.pathname, reason: request.failure()?.errorText })
+      failedRequests.push({ url: url.origin + url.pathname, reason, method, resourceType })
     }
   })
   const coverage = { scenario: scenario.id, viewport: viewportId, width: viewport.width, height: viewport.height, status: 'blocked', checks: [], actionsCompleted: 0 }
@@ -158,6 +164,7 @@ export async function inspectScenario(browser, input, scenario, viewport, direct
       const marker = response?.headers()['x-ceramic-commit'] ?? await page.evaluate(() => document.querySelector('meta[name="ceramic-commit"]')?.getAttribute('content'))
       if (marker !== input.expectedCommit) throw new Error('Rendered preview does not attest the exact reviewed commit.')
     }
+    scenarioOrigin = new URL(page.url()).origin
     for (const [index, action] of scenario.actions.entries()) {
       const step = index + 1
       const assertion = scenarioAssertions.includes(action.kind)
@@ -168,7 +175,7 @@ export async function inspectScenario(browser, input, scenario, viewport, direct
       } catch (error) {
         if (!assertion || !(error instanceof errors.TimeoutError)) throw error
         assertOrigin()
-        if (failedDependency) throw new Error(`Step ${step} could not be verified after a required browser request failed.`, { cause: error })
+        if (blockedWrite) throw new Error(`Step ${step} could not be verified after the browser policy blocked a same-origin write during the scenario.`, { cause: error })
         const expected = {
           expectVisible: 'become visible',
           expectHidden: 'become hidden',
