@@ -5,6 +5,9 @@ export const viewports = [
   { id: 'mobile', width: 390, height: 844, isMobile: true, hasTouch: true },
 ]
 
+export const scenarioAssertions = ['expectVisible', 'expectHidden', 'expectFocused', 'expectText']
+export const scenarioActions = ['click', 'press', 'fill', 'select', ...scenarioAssertions]
+
 export function httpUrl(value) {
   const url = new URL(value)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Use an HTTP(S) URL without embedded credentials.')
@@ -41,7 +44,7 @@ export function normalizeInput(input) {
     if (scenario.readySelector !== undefined && (typeof scenario.readySelector !== 'string' || !scenario.readySelector.trim() || scenario.readySelector.length > 500)) throw new Error('Invalid scenario readySelector.')
     if (!Array.isArray(scenario.actions) || scenario.actions.length > 20) throw new Error('Each scenario requires an actions array of at most 20 steps.')
     for (const action of scenario.actions) {
-      if (!action || Object.keys(action).some(key => !['kind', 'selector', 'value'].includes(key)) || !['click', 'press', 'fill', 'select', 'expectVisible', 'expectText'].includes(action.kind)) throw new Error('Unsupported scenario action.')
+      if (!action || Object.keys(action).some(key => !['kind', 'selector', 'value'].includes(key)) || !scenarioActions.includes(action.kind)) throw new Error('Unsupported scenario action.')
       if (action.kind !== 'press' && (typeof action.selector !== 'string' || !action.selector.trim() || action.selector.length > 500)) throw new Error('Actions require a selector, up to 500 characters.')
       if (['fill', 'select', 'expectText', 'press'].includes(action.kind) && (typeof action.value !== 'string' || action.value.length > 2000)) throw new Error('Action requires a string value, up to 2000 characters.')
       if (action.kind === 'press' && !/^(Tab|Shift\+Tab|Escape|Enter|Space|ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Home|End|PageDown|PageUp)$/.test(action.value)) throw new Error('Unsupported key.')
@@ -53,8 +56,10 @@ export function normalizeInput(input) {
 export const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 20)
 export const scopeHash = input => hash({ url: input.url, scenarios: input.scenarios, readySelector: input.readySelector ?? null, viewports })
 
-export function finding({ rule, category, severity, title, selector = '', scenario = 'library', evidence, fix, source = 'automated' }) {
-  return { id: hash([source, rule, scenario, selector]), rule, category, severity, title, selector, scenario, source, fix, evidence: [evidence], validation: 'observed' }
+export function finding({ rule, category, severity, title, selector = '', scenario = 'library', evidence, fix, source = 'automated', step }) {
+  const identity = [source, rule, scenario, selector]
+  if (step !== undefined) identity.push(step)
+  return { id: hash(identity), rule, category, severity, title, selector, scenario, source, fix, evidence: [evidence], validation: 'observed', ...(step === undefined ? {} : { step }) }
 }
 
 export function mergeFindings(findings) {
@@ -83,9 +88,12 @@ export function verifyFindings(previous, current) {
   for (const item of previous.findings) {
     if (now.has(item.id)) result.present.push(item.id)
     else {
-      const covered = current.coverage.some(c => c.scenario === item.scenario && c.status === 'completed' && c.checks?.includes(item.rule))
+      const check = item.step === undefined ? item.rule : `${item.rule}:${item.step}`
+      // A failed assertion can leave the page in a different state than the completed journey.
+      const coverage = current.coverage.filter(c => c.scenario === item.scenario && c.status === 'completed' && c.checks?.includes(check)
+        && (item.step !== undefined || !c.failedAssertion))
       // Model suggestions are not deterministic defects; absence is not proof of a fix.
-      const verified = item.source === 'automated' && item.evidence.every(e => current.coverage.some(c => c.scenario === item.scenario && c.viewport === e.viewport && c.status === 'completed' && c.checks?.includes(item.rule))) && covered
+      const verified = item.source === 'automated' && coverage.length > 0 && item.evidence.every(e => coverage.some(c => c.viewport === e.viewport))
       result[verified ? 'fixed' : 'unverified'].push(item.id)
     }
   }

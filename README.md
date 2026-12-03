@@ -274,10 +274,14 @@ Save `review-plan.json`:
   "scenarios": [
     { "id": "ready", "actions": [] },
     {
-      "id": "menu-open",
+      "id": "keyboard-menu",
       "actions": [
-        { "kind": "click", "selector": "[data-slot='menu-trigger']" },
-        { "kind": "expectVisible", "selector": "[role='menu']" }
+        { "kind": "press", "value": "Tab" },
+        { "kind": "press", "value": "Enter" },
+        { "kind": "expectVisible", "selector": "[role='menu']" },
+        { "kind": "press", "value": "Escape" },
+        { "kind": "expectHidden", "selector": "[role='menu']" },
+        { "kind": "expectFocused", "selector": "[data-slot='menu-trigger']" }
       ]
     },
     { "id": "rtl-probe", "direction": "rtl", "reducedMotion": "reduce", "actions": [] }
@@ -289,15 +293,17 @@ Save `review-plan.json`:
 ceramic-doctor review http://localhost:4173 --plan review-plan.json --json
 ```
 
-MCP accepts the same `scenarios` array. Up to eight scenarios × two viewports, twenty actions each. Supported actions: `click`, `press`, `fill`, `select`, `expectVisible`, `expectText`. `expectText` uses a CSS selector. Actions should exercise an authorized test environment; unlike passive review, a supplied click/fill/key can change application state. Each scenario has a fresh context. Optional `url` must share the review origin; `locale` sets browser locale, while `direction` forces document direction and is explicitly marked as a probe. Native localization, loading, empty/error states, modes and themes need explicit routes/actions/assertions.
+MCP accepts the same `scenarios` array. Up to eight scenarios × two viewports, twenty actions each. Supported actions are `click`, `press`, `fill`, `select`, `expectVisible`, `expectHidden`, `expectFocused` and `expectText`. `expectText` matches a substring of rendered text using a CSS selector. `expectHidden` also accepts a removed element. For keyboard scenarios, establish focus before pressing a key. Each scenario has a fresh context. Actions can change application state, so use an authorized test environment. Optional `url` must share the review origin. `locale` sets browser locale, and `direction` forces document direction for a layout probe. Native localization, loading, empty/error states, modes and themes need explicit routes/actions/assertions.
+
+The first unmet assertion records its step, expected state, viewport and screenshot as a `scenario-assertion` finding. Dependent steps after it are skipped. Unavailable readiness, actions that could not run, invalid selectors and browser failures can block a scenario. The passive `clipped-control` check reports a rendered, actionable control whose bounds are substantially cut by a non-scrollable overflow ancestor. It examines the current viewport and state and leaves intentional scrolling surfaces to scenario checks.
 
 ## Results and limits
 
 Execution and product verdict are independent: a completed review can return `FAIL` because it successfully found defects. Browser/model/QA execution failures remain visible as partial runs. CLI exit codes: `0` completed without blockers, `1` blockers or failed Doctor contracts, `2` blocked/partial execution or invalid input.
 
-The deterministic **ceramic-technical-v1** index starts at 100 and subtracts 25/10/3/1 for unique critical/serious/moderate/minor automated findings. A critical caps the value at 59. Same rule, scenario and selector across viewports counts once. Model suggestions never affect this score; incomplete automated execution gives `null`. This is a technical defect index, not calibrated visual taste, accessibility certification or release approval.
+The deterministic **ceramic-technical-v1** index starts at 100 and subtracts 25/10/3/1 for unique critical/serious/moderate/minor automated findings. A critical caps the value at 59. Matching findings from the same rule, scenario, selector and optional assertion step count once across viewports. Model suggestions never affect this score; incomplete automated execution gives `null`. This is a technical defect index, not calibrated visual taste, accessibility certification or release approval.
 
-Verification preserves the original report, reruns the same URL/readiness/scenarios/viewports, and checks every originally affected viewport. A finding is fixed only when its deterministic rule completed without that finding. axe checks requiring manual review remain incomplete. An absent model suggestion stays unverified. Browser errors, timeouts and skipped checks cannot erase defects.
+Verification preserves the original report, reruns the same URL/readiness/scenarios/viewports, and checks every originally affected viewport. An assertion fix requires the same step to pass. A passive browser finding also requires the scenario to reach its expected state. axe checks requiring manual review remain incomplete. An absent model suggestion stays unverified. Browser errors, timeouts and skipped checks cannot erase defects.
 
 Source repair is handled by the host agent/editor, using the proposed smallest fix under existing project contracts. This release does not apply model-generated patches, authenticate into sites, run a full screen-reader audit, cover every browser/theme/state, or claim Rams quality parity. The visual reviewer and deterministic engine are replaceable modules.
 
