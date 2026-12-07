@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { review, verifyReview, listReviews, readReview, runDoctor } from '../src/review.mjs'
+import { version } from '../src/version.mjs'
 
 const help = `Ceramic Doctor — evidence-backed design review
 
@@ -23,7 +24,7 @@ ceramic-doctor mcp [--project <directory>]
 ceramic-doctor install-browser
 ceramic-doctor install-skill [--directory <skills-directory>]
 
-Global: --project <directory>, --json, --help
+Global: --project <directory>, --json, --help, --version
 Evidence: <project>/.ceramic/design-reviews/<id>/report.{json,md} and screenshots.
 Exit codes: 0 completed without blocking defects, 1 findings block acceptance, 2 execution/input blocked.
 Visual review is opt-in and uses an existing Codex CLI login/allowance.
@@ -40,12 +41,13 @@ async function cancellable(task) {
 try {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     project: { type: 'string' }, url: { type: 'string' }, ready: { type: 'string' }, plan: { type: 'string' }, visual: { type: 'string' }, qa: { type: 'string' },
-    directory: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean' },
+    directory: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean' }, version: { type: 'boolean' },
     staged: { type: 'boolean' }, base: { type: 'string' }, head: { type: 'string' }, 'policy-ref': { type: 'string' }, 'fail-on': { type: 'string' }, format: { type: 'string' }, out: { type: 'string' }, files: { type: 'string' },
   } })
   const [command, argument] = positionals
   const projectRoot = resolve(values.project ?? process.cwd())
-  if (values.help || !command) console.log(help)
+  if (values.version) console.log(version)
+  else if (values.help || !command) console.log(help)
   else if (['check', 'review-files', 'verify-code'].includes(command)) {
     const { reviewFiles, verifyCodeFixes } = await import('../src/code-review.mjs')
     const { reviewGitChanges } = await import('../src/git-review.mjs')

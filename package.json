@@ -1,6 +1,6 @@
 {
   "name": "@utopia-studio-design/ceramic-doctor",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Evidence-backed Ceramic design review: Doctor, browser QA, visual review and fix verification over CLI and MCP.",
   "type": "module",
   "license": "MIT",
