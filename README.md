@@ -9,7 +9,7 @@ Ceramic Doctor is independently runnable. It does not require Rams or Rams credi
 Install in the project you want to check:
 
 ```sh
-npm install --save-dev github:The-Utopia-Studio/ceramic-doctor#v0.3.1
+npm install --save-dev github:The-Utopia-Studio/ceramic-doctor#v0.4.0
 npx ceramic-doctor check --staged
 npx ceramic-doctor check --base origin/main --head HEAD
 ```
@@ -44,7 +44,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: The-Utopia-Studio/ceramic-doctor@v0.3.1
+      - uses: The-Utopia-Studio/ceramic-doctor@v0.4.0
         with:
           base: ${{ github.event.pull_request.base.sha }}
           head: ${{ github.event.pull_request.head.sha }}
@@ -99,7 +99,7 @@ MCP payloads allow 20 files, 128 KiB per file and 500 KiB total (including a pre
 
 ## Integrate with an existing MCP
 
-The portable `@utopia-studio-design/ceramic-doctor-source` archive on the v0.3.1 GitHub release exports `codeToolDefinitions`, `validateCodeToolInput` and `runCodeTool`. It packages the same four engine modules with per-file SHA-256 hashes, without browser, Blob, MCP SDK or Ceramic CLI dependencies. Existing MCP servers can register `review_files` / `verify_code_fixes` and run the bounded worker in their own process. The release also includes a [local Ceramic MCP integration build](integrations/ceramic/README.md#update-an-existing-local-ceramic-installation), preserving the published CLI tools while adding source review on the same registration. Submitted source does not need to be forwarded to the hosted Doctor service. Build the archive with `npm run pack:source`.
+The portable `@utopia-studio-design/ceramic-doctor-source` archive on the v0.4.0 GitHub release exports `codeToolDefinitions`, `validateCodeToolInput` and `runCodeTool`. It packages the same four engine modules with per-file SHA-256 hashes, without browser, Blob, MCP SDK or Ceramic CLI dependencies. Existing MCP servers can register `review_files` / `verify_code_fixes` and run the bounded worker in their own process. The v0.3.1 release includes a [local Ceramic MCP integration build](integrations/ceramic/README.md#update-an-existing-local-ceramic-installation), preserving the published CLI tools while adding source review on the same registration. Submitted source does not need to be forwarded to the hosted Doctor service. Build the archive with `npm run pack:source`.
 
 ## Managed GitHub App
 
@@ -146,7 +146,7 @@ The service is deployed on Vercel. For self-hosting, link a **private** Vercel B
 Local execution requires Node.js 22.17+. Distribution is GitHub; no npm publication is assumed.
 
 ```sh
-npm install -g github:The-Utopia-Studio/ceramic-doctor#v0.3.1
+npm install -g github:The-Utopia-Studio/ceramic-doctor#v0.4.0
 ceramic-doctor install-browser
 ceramic-doctor review http://localhost:4173 --ready main
 ```
@@ -164,7 +164,7 @@ node bin/ceramic-doctor.mjs review https://utopia-design-system.vercel.app --rea
 For a one-off invocation:
 
 ```sh
-npx --yes --package=github:The-Utopia-Studio/ceramic-doctor#v0.3.1 ceramic-doctor doctor
+npx --yes --package=github:The-Utopia-Studio/ceramic-doctor#v0.4.0 ceramic-doctor doctor
 ```
 
 Browser installation is one-time per Playwright version. On Linux, use `npx playwright install --with-deps chromium` from the cloned repository when system libraries are missing.
@@ -191,7 +191,7 @@ An npx configuration can run without a global CLI install. The initial GitHub de
   "mcpServers": {
     "ceramic-doctor": {
       "command": "npx",
-      "args": ["--yes", "--package=github:The-Utopia-Studio/ceramic-doctor#v0.3.1", "ceramic-doctor", "mcp", "--project", "/absolute/path/to/your-project"]
+      "args": ["--yes", "--package=github:The-Utopia-Studio/ceramic-doctor#v0.4.0", "ceramic-doctor", "mcp", "--project", "/absolute/path/to/your-project"]
     }
   }
 }
