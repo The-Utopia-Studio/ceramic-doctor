@@ -151,7 +151,7 @@ export async function inspectScenario(browser, input, scenario, viewport, direct
   const evidence = { viewport: viewportId, scenario: scenario.id, screenshot: `${scenario.id}-${viewportId}.png` }
   const findings = []
   try {
-    if (contextPolicy) await contextPolicy(context)
+    if (contextPolicy) await contextPolicy(context, page)
     const response = await page.goto(scenario.url ?? input.url, { waitUntil: 'domcontentloaded', timeout: input.timeoutMs })
     await page.locator(scenario.readySelector ?? input.readySelector ?? 'body').waitFor({ state: 'visible' })
     await page.evaluate(() => Promise.race([document.fonts.ready, new Promise(resolve => setTimeout(resolve, 3000))]))
