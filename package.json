@@ -1,6 +1,6 @@
 {
   "name": "@utopia-studio-design/ceramic-doctor",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Evidence-backed Ceramic design review: Doctor, browser QA, visual review and fix verification over CLI and MCP.",
   "type": "module",
   "license": "MIT",
@@ -37,7 +37,7 @@
     "@axe-core/playwright": "4.14.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@sparticuz/chromium": "153.0.0",
-    "@typescript-eslint/parser": "8.72.1",
+    "@typescript-eslint/parser": "8.79.0",
     "@utopia-studio-design/design-system-cli": "0.8.10",
     "@vercel/blob": "2.8.2",
     "eslint": "9.39.5",
