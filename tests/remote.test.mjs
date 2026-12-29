@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import { chromium } from 'playwright'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createRemoteHandler } from '../src/remote.mjs'
@@ -17,15 +18,105 @@ test('remote targets reject private/reserved IPv4, IPv6, mapped addresses, crede
   assert.equal(target.address, '8.8.8.8')
 })
 
-test('network policy blocks writes and WebSockets, and proxies every resource including redirects', async () => {
-  let routeHandler, socketHandler, fetches = 0
-  const context = { routeWebSocket: async (_, fn) => { socketHandler = fn }, route: async (_, fn) => { routeHandler = fn } }
-  await createPublicNetworkPolicy(async url => { fetches++; await resolvePublicUrl(url, async () => [{ address: '8.8.8.8', family: 4 }]); return { status: 302, body: Buffer.from(''), headers: { location: 'http://127.0.0.1' } } })(context)
-  let aborted = false, fulfilled
-  const route = method => ({ request: () => ({ method: () => method, url: () => 'https://example.com', allHeaders: async () => ({}) }), abort: async () => { aborted = true }, fulfill: async value => { fulfilled = value } })
-  await routeHandler(route('POST')); assert.equal(aborted, true); assert.equal(fetches, 0)
-  await routeHandler(route('GET')); assert.equal(fetches, 1); assert.equal(fulfilled.status, 302)
-  let closed = false; socketHandler({ close: () => { closed = true } }); assert.equal(closed, true)
+const html = body => ({ status: 200, headers: { 'content-type': 'text/html' }, body: Buffer.from(body) })
+const redirect = (location, status = 302) => ({ status, headers: { location }, body: Buffer.alloc(0) })
+
+async function withPolicy(fetchResource, check) {
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ serviceWorkers: 'block' })
+    const page = await context.newPage()
+    page.setDefaultTimeout(5000)
+    await createPublicNetworkPolicy(fetchResource)(context, page)
+    await check(page)
+  } finally { await browser.close() }
+}
+
+test('Chromium rechecks each navigation and asset hop and keeps the final URL and origin', async () => {
+  const requests = []
+  const routes = new Map([
+    ['https://shop.example.com/start', redirect('/catalog/', 301)],
+    ['https://shop.example.com/catalog/', redirect('https://store.example.com/items/view', 302)],
+    ['https://store.example.com/items/view', html('<link rel="stylesheet" href="style"><h1>Product</h1>')],
+    ['https://store.example.com/items/style', redirect('../theme', 303)],
+    ['https://store.example.com/theme', redirect('/theme-v2', 307)],
+    ['https://store.example.com/theme-v2', redirect('styles.css', 308)],
+    ['https://store.example.com/styles.css', { status: 200, headers: { 'content-type': 'text/css' }, body: Buffer.from('h1 { color: rgb(1, 2, 3) }') }],
+  ])
+  await withPolicy(async url => {
+    if (routes.has(url)) requests.push(url)
+    return routes.get(url) ?? html('')
+  }, async page => {
+    const response = await page.goto('https://shop.example.com/start')
+    assert.equal(response.status(), 200)
+    assert.equal(page.url(), 'https://store.example.com/items/view')
+    assert.equal(await page.evaluate(() => location.origin), 'https://store.example.com')
+    assert.equal(await page.evaluate(() => navigator.onLine), true)
+    assert.equal(await page.locator('h1').evaluate(el => getComputedStyle(el).color), 'rgb(1, 2, 3)')
+    assert.deepEqual(requests, [...routes.keys()])
+  })
+})
+
+test('redirects stop on denied DNS, unsupported destinations and long chains', async () => {
+  let lookups = 0, loops = 0
+  await withPolicy(async url => {
+    const path = new URL(url).pathname
+    if (path === '/loop') { loops++; return redirect('/loop') }
+    if (path === '/unsupported') return redirect('file:///unavailable')
+    await resolvePublicUrl(url, async () => [{ address: ++lookups === 1 ? '8.8.8.8' : '127.0.0.1', family: 4 }])
+    return redirect('/next')
+  }, async page => {
+    const blocked = path => assert.rejects(page.goto('https://shop.example.com' + path), /ERR_BLOCKED_BY_CLIENT/)
+    await blocked('/start')
+    assert.equal(lookups, 2)
+    await blocked('/unsupported')
+    assert.equal(lookups, 2)
+    await blocked('/loop')
+    assert.equal(loops, 11)
+  })
+})
+
+test('a rejected stylesheet redirect leaves the main document usable', async () => {
+  let checked = false
+  await withPolicy(async url => {
+    const path = new URL(url).pathname
+    if (path === '/') return html('<link rel="stylesheet" href="/style"><h1>Catalog</h1>')
+    if (path === '/style') return redirect('/theme.css')
+    if (path === '/theme.css') {
+      checked = true
+      await resolvePublicUrl(url, async () => [
+        { address: '8.8.8.8', family: 4 },
+        { address: '127.0.0.1', family: 4 },
+      ])
+    }
+    return html('')
+  }, async page => {
+    const failed = page.waitForEvent('requestfailed', request => request.url().endsWith('/theme.css'))
+    await page.goto('https://shop.example.com/')
+    assert.match((await failed).failure().errorText, /^net::ERR_BLOCKED_BY_CLIENT(?:\.Inspector)?$/)
+    assert.equal(checked, true)
+    assert.equal(await page.locator('h1').innerText(), 'Catalog')
+  })
+})
+
+test('the policy preserves HEAD, blocks writes and closes WebSockets', async () => {
+  const methods = []
+  await withPolicy(async (url, { method }) => {
+    const path = new URL(url).pathname
+    if (path === '/check' || path === '/done' || method === 'POST') methods.push(method)
+    return path === '/check' ? redirect('/done', 307) : html('<h1>Direct page</h1>')
+  }, async page => {
+    await page.goto('https://shop.example.com/')
+    assert.equal(await page.locator('h1').innerText(), 'Direct page')
+    assert.equal(await page.evaluate(async () => (await fetch('/check', { method: 'HEAD' })).status), 200)
+    assert.equal(await page.evaluate(() => fetch('/write', { method: 'POST' }).then(() => false, () => true)), true)
+    assert.deepEqual(methods, ['HEAD', 'HEAD'])
+    assert.equal(await page.evaluate(() => new Promise(resolve => {
+      const socket = new WebSocket('wss://shop.example.com/socket')
+      socket.onclose = () => resolve(true)
+      setTimeout(() => resolve(false), 2000)
+    })), true)
+  })
 })
 
 function memoryBlob() {
