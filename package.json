@@ -19,6 +19,8 @@
   "files": [
     "bin",
     "src",
+    "!src/remote.mjs",
+    "!src/remote-store.mjs",
     "skills",
     "README.md",
     "LICENSE"
@@ -39,7 +41,6 @@
     "@sparticuz/chromium": "153.0.0",
     "@typescript-eslint/parser": "8.79.0",
     "@utopia-studio-design/design-system-cli": "0.8.10",
-    "@vercel/blob": "2.8.2",
     "eslint": "9.39.5",
     "eslint-plugin-jsx-a11y": "6.10.2",
     "ipaddr.js": "2.5.0",
@@ -52,5 +53,8 @@
     "@vercel/cli-config": {
       "zod": "4.6.7"
     }
+  },
+  "devDependencies": {
+    "@vercel/blob": "2.8.2"
   }
 }
