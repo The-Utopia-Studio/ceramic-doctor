@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci --include=dev --ignore-scripts",
   "buildCommand": "node --check api/mcp.mjs",
   "outputDirectory": "public",
   "functions": {
